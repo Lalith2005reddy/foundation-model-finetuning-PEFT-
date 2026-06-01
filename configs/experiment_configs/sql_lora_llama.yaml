@@ -1,0 +1,115 @@
+experiment:
+  name: sql_lora_llama
+  notebook: notebooks/SQL_LoRA_Llama.ipynb
+  description: LoRA fine-tuning run for SQL generation with Unsloth on Llama 3.2 3B Instruct.
+  version: v1
+
+paths:
+  output_dir: outputs/sql_lora_llama
+  adapter_dir: llama_sql_lora
+  tokenizer_dir: llama_sql_lora
+
+model:
+  base_model_name: unsloth/Llama-3.2-3B-Instruct
+  max_seq_length: 2048
+  dtype: null
+  load_in_4bit: true
+  use_unsloth: true
+  inference:
+    load_in_4bit: true
+    max_new_tokens: 128
+    do_sample: false
+
+dataset:
+  name: b-mc2/sql-create-context
+  split: train
+  train_sample_count: 5000
+  text_field: text
+  source_fields:
+    question: question
+    context: context
+    answer: answer
+  prompt_template: |
+    ### Instruction:
+    Generate SQL query for the given question.
+
+    ### Database Schema:
+    {context}
+
+    ### Question:
+    {question}
+
+    ### SQL:
+    {answer}
+
+lora:
+  r: 16
+  lora_alpha: 16
+  lora_dropout: 0
+  bias: none
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+  use_gradient_checkpointing: unsloth
+
+training:
+  per_device_train_batch_size: 2
+  gradient_accumulation_steps: 4
+  warmup_steps: 10
+  max_steps: 100
+  learning_rate: 0.0002
+  fp16: auto
+  bf16: auto
+  logging_steps: 10
+  optim: adamw_8bit
+  weight_decay: 0.01
+  lr_scheduler_type: linear
+  seed: 3407
+  report_to: null
+
+evaluation:
+  enabled: true
+  compare_base_model: true
+  compare_finetuned_model: true
+  prompt_examples:
+    - name: employees_salary_filter
+      prompt: |
+        Database Schema:
+
+        CREATE TABLE employees (
+            id INT,
+            name TEXT,
+            salary INT
+        )
+
+        Question:
+        Find all employees earning more than 50000.
+    - name: sales_total_quantity
+      prompt: |
+        Database Schema:
+
+        CREATE TABLE sales (
+            sale_id INT,
+            product_name TEXT,
+            quantity INT
+        )
+
+        Question:
+        Find the total quantity sold for each product.
+    - name: orders_total_amount
+      prompt: |
+        Database Schema:
+
+        CREATE TABLE orders (
+            order_id INT,
+            customer_id INT,
+            amount FLOAT
+        )
+
+        Question:
+        Find the total amount of all orders.

@@ -1,0 +1,147 @@
+experiment:
+  name: sql_lora_llama_v2
+  notebook: notebooks/SQL_LoRA_Llama_V2.ipynb
+  description: Expanded LoRA fine-tuning run for SQL generation with a larger training subset and epoch-based schedule.
+  version: v2
+
+paths:
+  output_dir: outputs/sql_lora_llama_v2
+  adapter_dir: llama_sql_lora_v2
+  tokenizer_dir: llama_sql_lora_v2
+
+model:
+  base_model_name: unsloth/Llama-3.2-3B-Instruct
+  max_seq_length: 2048
+  dtype: null
+  load_in_4bit: true
+  use_unsloth: true
+  inference:
+    load_in_4bit: true
+    max_new_tokens: 128
+    do_sample: false
+
+dataset:
+  name: b-mc2/sql-create-context
+  split: train
+  train_sample_count: 20000
+  text_field: text
+  source_fields:
+    question: question
+    context: context
+    answer: answer
+  prompt_template: |
+    ### Instruction:
+    Generate SQL query for the given question.
+
+    ### Database Schema:
+    {context}
+
+    ### Question:
+    {question}
+
+    ### SQL:
+    {answer}
+
+lora:
+  r: 16
+  lora_alpha: 16
+  lora_dropout: 0
+  bias: none
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+  use_gradient_checkpointing: unsloth
+
+training:
+  per_device_train_batch_size: 2
+  gradient_accumulation_steps: 4
+  warmup_steps: 10
+  num_train_epochs: 1
+  learning_rate: 0.0002
+  fp16: auto
+  bf16: auto
+  logging_steps: 50
+  optim: adamw_8bit
+  weight_decay: 0.01
+  lr_scheduler_type: cosine
+  seed: 3407
+  report_to: null
+
+evaluation:
+  enabled: true
+  compare_base_model: true
+  compare_finetuned_model: true
+  prompt_examples:
+    - name: employees_salary_filter
+      prompt: |
+        Database Schema:
+
+        CREATE TABLE employees (
+            id INT,
+            name TEXT,
+            salary INT
+        )
+
+        Question:
+        Find all employees earning more than 50000.
+    - name: customers_total_spend
+      prompt: |
+        ### Instruction:
+        Generate SQL query for the given question.
+
+        ### Database Schema:
+
+        CREATE TABLE customers (
+            customer_id INT,
+            customer_name VARCHAR(100),
+            signup_date DATE
+        );
+
+        CREATE TABLE orders (
+            order_id INT,
+            customer_id INT,
+            order_date DATE,
+            total_amount DECIMAL(10,2)
+        );
+
+        ### Question:
+
+        Find customers whose total spending is greater than the average spending of all customers. Return customer_id, customer_name, total_spent ordered by total_spent descending.
+    - name: customer_total_amount
+      prompt: |
+        ### Instruction:
+        Generate SQL query for the given question.
+
+        ### Database Schema:
+
+        CREATE TABLE customers (
+            customer_id INT,
+            customer_name VARCHAR(100)
+        );
+
+        CREATE TABLE orders (
+            order_id INT,
+            customer_id INT,
+            order_amount DECIMAL(10,2)
+        );
+
+        ### Question:
+
+        Find the total amount spent by each customer. Return customer_id, customer_name, and total_spent. Sort by total_spent in descending order.
+    - name: sales_total_quantity
+      prompt: |
+        Database Schema:
+
+        CREATE TABLE sales (
+            sale_id INT,
+            product_name TEXT,
+            quantity INT
+        )
+
+        Question:
+        Find the total quantity sold for each product.
